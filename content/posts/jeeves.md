@@ -84,7 +84,7 @@ The scan reveals four interesting ports:
 |**80**|HTTP|Microsoft IIS 10.0 hosting a site called **"Ask Jeeves."**|
 |**135**|MSRPC|Standard Windows RPC service. Nothing exciting yet, but it's useful to know it's there.|
 |**445**|SMB|Windows file sharing. Always worth checking since SMB is a common attack surface.|
-|**50000**|HTTP|A Jetty web server returning a generic 404 page. This immediately catches my attention because high-numbered HTTP ports often host administrative interfaces or internal applications.|
+|**50000**|HTTP|A Jetty web server returning a generic 404 page. This immediately catches my attention because high numbered HTTP ports often host administrative interfaces or internal applications.|
 
 Nmap also gives me a few clues about the underlying operating system. The fingerprint isn't perfect, but it's pretty confident I'm dealing with a Windows machine. SMB reports the hostname as **JEEVES**, which lines up nicely with the website running on port 80.
 
@@ -168,7 +168,7 @@ Instead of a real webpage, browsing to the root of the site only returns a gener
 
 ![Port 500000](/images/jeeves/50000.png)
 
-My first attempt is another directory brute-force using the same Raft wordlist.
+My first attempt is another directory bruteforce using the same Raft wordlist.
 ```shell
 ┌─[split@parrot:~/Documents/HTB/VulnCicada]
 └─❯ ffuf -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories-lowercase.txt -u http://10.129.228.112:50000/FUZZ                                               ──(Mon,Jul06)─┘
@@ -344,7 +344,7 @@ dir Documents
 ```
 
 
-A **`.kdbx`** file is a password vault created by **KeePass**, an open-source password manager. Rather than storing passwords in plain text, KeePass encrypts everything inside a single database protected by a master password.
+A **`.kdbx`** file is a password vault created by **KeePass**, an open source password manager. Rather than storing passwords in plain text, KeePass encrypts everything inside a single database protected by a master password.
 
 If I can crack that master password, I gain access to every credential stored inside.
 
@@ -412,7 +412,7 @@ Rather than containing a normal password, the entry stores what looks like an **
 aad3b435b51404eeaad3b435b51404ee:e0fb1fb85756c24235ff238cbe81fe00
 ```
 
-This is exciting because Windows authentication doesn't always require the plaintext password. In many situations, the NTLM hash itself can be used for authentication through a technique known as **Pass-the-Hash (PtH).**
+This is exciting because Windows authentication doesn't always require the plaintext password. In many situations, the NTLM hash itself can be used for authentication through a technique known as **Pass the Hash (PtH).**
 
 Before getting too excited, I verify that the hash actually belongs to the local Administrator account.
 
@@ -427,7 +427,7 @@ Success.
 
 NetExec confirms the hash is valid and authenticates successfully. Now that I have Administrator's NTLM hash, I don't need to crack it I can simply use it directly.
 
-#### Pass-the-Hash
+#### Pass the Hash
 
 Impacket's **psexec.py** makes this easy.
 
@@ -490,9 +490,9 @@ JuicyPotato is a local privilege escalation exploit that abuses the **SeImperson
 
 Normally, if a SYSTEM service authenticates to another process, Windows allows that process to temporarily **impersonate** the SYSTEM client so it can perform work on its behalf.
 
-JuicyPotato tricks one of these privileged COM services into authenticating to an attacker-controlled service instead. Once the authentication occurs, Windows hands over a SYSTEM impersonation token.
+JuicyPotato tricks one of these privileged COM services into authenticating to an attacker controlled service instead. Once the authentication occurs, Windows hands over a SYSTEM impersonation token.
 
-The exploit then uses that token to spawn a brand-new process running as **NT AUTHORITY\SYSTEM**.
+The exploit then uses that token to spawn a brand new process running as **NT AUTHORITY\SYSTEM**.
 
 In short:
 
