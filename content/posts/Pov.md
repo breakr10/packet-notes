@@ -15,7 +15,7 @@ status: Complete
 ## 📋 Initial Info
 - **Hostname:** `Pov.htb`
 
-POV is a medium rated Windows machine centered around a business style web application. After enumerating the main site a subdomain `dev.pov.htb` is discovered.  The development portal contains a download feature vulnerable to arbitrary file read, which can be used to retrieve sensitive files such as `web.config`. With access to the application secrets stored in the configuration file, the ASP.NET ViewState mechanism is abused to achieve insecure deserialization and gain remote code execution as the user `sfitz`. Further enumeration of the host reveals a writable file containing credentials for another user, `alaading`, allowing movement into a more privileged context. As `alaading`, the machine is escalated by abusing `SeDebugPrivilege` to inject into a privileged process, leading to full SYSTEM-level access.
+POV is a medium rated Windows machine centered around a business style web application. After enumerating the main site a subdomain `dev.pov.htb` is discovered.  The development portal contains a download feature vulnerable to arbitrary file read, which can be used to retrieve sensitive files such as `web.config`. With access to the application secrets stored in the configuration file, the ASP.NET ViewState mechanism is abused to achieve insecure deserialization and gain remote code execution as the user `sfitz`. Further enumeration of the host reveals a writable file containing credentials for another user, `alaading`, allowing movement into a more privileged context. As `alaading`, the machine is escalated by abusing `SeDebugPrivilege` to inject into a privileged process, leading to full SYSTEM level access.
 
 
 ---
@@ -66,7 +66,7 @@ Site: pov.htb
 Port:80
 Server: IIS 10.0
 
-I first begin by fuzzing the site for directories.
+I begin by fuzzing the site for directories.
 
 ```shell
 ┌─[split@parrot:~/Documents/HTB/Pov]
@@ -157,13 +157,14 @@ In the Testimonial section there is a clue about what the exploit could be. Let'
 - Found an LFI in the Resume Download.
 
 ![[CV 1.png|1150]]
+![CV 1](/images/pov/CV.png)
 
-Any time there is a download option it is important to check for vulnerabilities. Especially local file inclusions. I initially started Burp-suite to inspect the download functionality.
+Any time there is a download option it is important to check for vulnerabilities especially local file inclusions. I start Burpsuite to inspect the download functionality.
 
 
 ![Resume](/images/pov/Resume.png)
 
-I downloaded the resume and inspect the Burp Request.
+I download the resume and inspect the Burp Request.
 
 
 ![BurpCV](/images/pov/BurpCV.png)
@@ -179,11 +180,11 @@ The vulnerable surface is the `file=cv.pdf` parameter combined with the event tr
 
 `__EVENTTARGET=download`
 
-In an LFI such as thiis, the core issue is usually:
+In an LFI such as this, the core issue is usually:
 - unsanitized filesystem access
 - path traversal
 - unsafe file inclusion or file streaming
-- trust of user-controlled filenames
+- trust of user controlled filenames
 
 I'm going to send the `POST` request to repeater to see what interesting files I can find. I'm going to try to see if I can pull `index.aspx`.
 
@@ -289,7 +290,7 @@ No traversal is needed because you directly reference the target file.
   * blacklist protections are bypassed
 
 
-The application failed to restrict user-controlled file paths to a trusted directory. Instead of resolving files relative to a safe download location, the backend accepted arbitrary absolute filesystem paths supplied by the client. This allowed direct access to sensitive files such as `C:\Windows\win.ini` without requiring traversal sequences.
+The application failed to restrict user controlled file paths to a trusted directory. Instead of resolving files relative to a safe download location, the backend accepted arbitrary absolute filesystem paths supplied by the client. This allowed direct access to sensitive files such as `C:\Windows\win.ini` without requiring traversal sequences.
 
 After making a list of important files to look through I found something interesting in `C:\inetpub\wwwroot\dev\web.config`
 
@@ -299,7 +300,7 @@ After making a list of important files to look through I found something interes
 
 The LFI vulnerability exposed the application's web.config file, revealing ASP.NET machine keys used to protect ViewState and other cryptographic operations. Leakage of these keys can enable attackers to forge signed ViewState payloads and potentially achieve remote code execution through ASP.NET deserialization attacks.
 
-ViewState is how ASP.NET keeps track of page data between requests. When a page is loaded, ASP.NET serializes things like form values and control states into a Base64-encoded blob and stores it in hidden `__VIEWSTATE` fields in the page. When the user submits the form or triggers a postback, that data is sent back to the server so the application can restore the page state.
+ViewState is how ASP.NET keeps track of page data between requests. When a page is loaded, ASP.NET serializes things like form values and control states into a Base64 encoded blob and stores it in hidden `__VIEWSTATE` fields in the page. When the user submits the form or triggers a postback, that data is sent back to the server so the application can restore the page state.
 
 
 ```html
@@ -330,11 +331,11 @@ Content-Length: 866
 ```
 
 
-With this data we can create a new malicious viewstate using [ysoserial.net](https://github.com/pwntester/ysoserial.net).
+With this data I can create a new malicious viewstate using [ysoserial.net](https://github.com/pwntester/ysoserial.net).
 
 ### Foothold
 
-With this flag we can see examples.
+With this flag I can see examples.
 
 ```shell
 C:\Users\marlo\Deschain\Desktop\HTB writeups\Pov\ysoserial-1dba9c4416ba6e79b6b262b758fa75e2ee9008e9\Release>.\ysoserial.exe -p ViewState
@@ -399,7 +400,6 @@ Command:
 5. Shell
 
 
-![[Images/shell.png]]
 ![Shell](/images/pov/shell.png)
 
 
@@ -413,7 +413,7 @@ pov\sfitz
 ```
 
 
-Now to perform some enumeration. I noticed there are two users. We only have permission to our user's directory. I didn't find the `user flag` in the Desktop directory so I'm assuming it's in the user's alaading's Desktop. I started looking through the other directories and this caught my eye.
+Now to perform some enumeration. I noticed there are two users. I only have permission to my current user's directory. I didn't find the `user flag` in the Desktop directory so I'm assuming it's in the user alaading's Desktop. I started looking through the other directories and this caught my eye.
 
 ```shell
 PS C:\Users\sfitz> dir
@@ -481,7 +481,7 @@ f8gQ8fynP44ek1m3
 **Creds**
 `alaading:f8gQ8fynP44ek1m3`
 
-With these credentials I'm going to pivot to `alaading`. An easy way to do it is by using the binary `RunasC`. I downloaded the binary, started a netcat listener on port 9001 and ran it.
+With these credentials I'm going to pivot to `alaading`. An easy way to do it is by using the binary `RunasC`. I download the binary, start a netcat listener on port 9001 and run it.
 
 
 ```shell
@@ -512,9 +512,9 @@ SeIncreaseWorkingSetPrivilege Increase a process working set Disabled
 ```
 
 
-`SeDebugPrivilege` allows a user or process to inspect and interact with other processes running on the system, including those owned by SYSTEM or other privileged accounts. This privilege is extremely sensitive because it can be abused to access process memory, steal credentials, inject code, or migrate into high-privilege processes. In Windows environments, attackers commonly leverage `SeDebugPrivilege` for privilege escalation and credential dumping using tools like Mimikatz.
+`SeDebugPrivilege` allows a user or process to inspect and interact with other processes running on the system, including those owned by SYSTEM or other privileged accounts. This privilege is extremely sensitive because it can be abused to access process memory, steal credentials, inject code, or migrate into high privilege processes. In Windows environments, attackers commonly leverage `SeDebugPrivilege` for privilege escalation and credential dumping using tools like Mimikatz.
 
-In our scenario, the easiest way to exploit this is to start a `meterpreter` shell. Then I will simply find a privileged process and then migrate to it. I should be able to elevate my privileges.
+In our scenario, the easiest way to exploit this is to start a `meterpreter` shell. Then I will simply find a privileged process and migrate to it. I should be able to elevate my privileges.
 
 #### Failure 1
 
@@ -632,7 +632,7 @@ Meterpreter Shell
 Server username: POV\alaading
 ```
 
-I will run the `meterpreter` ps command to see the running processes.
+I run the `meterpreter` ps command to see the running processes.
 
 ```shell
 (Meterpreter 1)(C:\programdata) > ps
@@ -724,7 +724,7 @@ This also did not work. Not sure what is going on. I'm going to next try it over
 
 #### Shell!
 
-- Port 5985 is available
+- Port 5985 is available internally
 
 ```shell
 C:\programdata>netstat -ano
