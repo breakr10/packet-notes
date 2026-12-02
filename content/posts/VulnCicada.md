@@ -12,9 +12,9 @@ description: "VulnCicada involves the discovery of credentials in a public share
 ## 📋 Initial Info
 - **Hostname:** `cicada.vl`
 
-**VulnCicada** is a medium-difficulty Windows Active Directory machine that focuses on certificate abuse in ADCS. The attack starts by finding a hidden password embedded inside an image stored on a public network share. That password leads to further enumeration, where I discover the environment is vulnerable to the **ESC8** certificate attack.
+**VulnCicada** is a medium difficulty Windows Active Directory machine that focuses on certificate abuse in ADCS. The attack starts by finding a hidden password embedded in an image stored on a public network share. That password leads to further enumeration, where I discover the environment is vulnerable to the **ESC8** certificate attack.
 
-By exploiting this misconfiguration, I can relay Kerberos authentication to the Certificate Authority and request a certificate as the machine account, bypassing the usual self-relay protections. Once I have that certificate, I authenticate as the machine, dump the domain Administrator's NTLM hash, and gain complete control of the Active Directory domain.
+By exploiting this misconfiguration, I can relay Kerberos authentication to the Certificate Authority and request a certificate as the machine account, bypassing the usual self relay protections. Once I have that certificate, I authenticate as the machine, dump the domain Administrator's NTLM hash, and gain complete control of the Active Directory domain.
 
 ---
 
@@ -24,9 +24,9 @@ By exploiting this misconfiguration, I can relay Kerberos authentication to the 
 > [!TIP] Scan Command
 > `sudo nmap -A -T4 -p- -oN nmap/initial <IP>`
 
-The first thing I do is throw an aggressive Nmap scan at the target. I want to know every TCP port that's listening, identify the services running on them, and grab as much version information as possible.
+The first thing I do is run an aggressive Nmap scan. I want to know every TCP port that's listening, identify the services running on them, and grab as much version information as possible.
 
-The scan immediately tells me this isn't just another Windows server it's a Domain Controller.
+Based on the scan I can tell this is a Domain Controller.
 #### nmap Scan
 ```shell
 Starting Nmap 7.95 ( https://nmap.org ) at 2026-07-05 14:19 CDT
@@ -153,11 +153,12 @@ The LDAP certificate also reveals the hostname:
 DC-JPQ225.cicada.vl
 ```
 
-That gives me everything I need to start interacting with the domain properly.
+This gives me everything I need to start interacting with the domain properly.
 
-Another interesting service is **NFS (2049)**. Seeing an NFS share on a Windows Domain Controller is unusual. It's definitely something I'll come back to later.
+Another interesting service is **NFS (2049)**. Seeing an NFS share on a Windows Domain Controller is unusual it's definitely something I'll come back to later.
 
-At this point I don't have any credentials, but I already know this machine is heavily tied into Active Directory, so enumeration will mostly revolve around the domain rather than the IIS web server.
+At this point I don't have credentials. This machine is heavily tied into Active Directory, so enumeration will mostly revolve around the domain rather than the IIS web server.
+
 ### DNS Enumeration
 
 Since the machine is hosting DNS, I query it directly.
@@ -216,7 +217,7 @@ No login portal. No hidden directories. No forgotten developer notes saying "pas
 With nothing interesting on the web server, I move on.
 ### SMB Enumeration
 
-SMB is always worth checking on Windows targets, so I first see whether anonymous or Guest access is allowed.
+SMB is always worth checking on Windows targets, so I check whether anonymous or Guest access is allowed.
 
 ```shell
 ┌─[split@parrot:~/Documents/HTB]
@@ -233,7 +234,7 @@ No luck. Both attempts fail with `STATUS_NOT_SUPPORTED`. At first glance this lo
 
 This environment has **NTLM authentication disabled**, meaning the server won't accept traditional username/password authentication over SMB. Instead, authentication must be performed using **Kerberos**.
 
-That changes my game plan. Rather than attempting NTLM-based attacks or anonymous SMB enumeration, I'll need to obtain valid domain credentials before I can go much further.
+That changes my game plan. Rather than attempting NTLM based attacks or anonymous SMB enumeration, I'll need to obtain valid domain credentials before I can go much further.
 
 **Kerberos is the only way in.**
 
@@ -252,7 +253,7 @@ Export list for 10.129.234.48:
 
 The server returns a single share.
 
-The word **everyone** immediately grabs my attention. Whenever I see that, I assume there might be something interesting hiding inside.
+The word **everyone** immediately grabs my attention. I assume there might be something interesting hiding inside.
 
 I mount the share locally so I can explore it like a normal directory.
 
@@ -293,7 +294,7 @@ profiles
 14 directories, 2 files
 ```
 
-Two image files immediately stand out:
+Two image files stand out:
 * `vacation.png`
 * `marketing.png`
 
@@ -303,7 +304,7 @@ Then I open `marketing.png`.
 
 Jackpot.
 
-Someone has left a sticky note containing a password.
+Someone left a sticky note containing a password in the image.
 
 ![Image of Password](/images/vulncicada/passwordimage.png)
 
@@ -366,7 +367,7 @@ SMB         DC-JPQ225.cicada.vl 445    DC-JPQ225        profiles$       READ,WRI
 SMB         DC-JPQ225.cicada.vl 445    DC-JPQ225        SYSVOL          READ            Logon server share
 ```
 
-The one that immediately catches my attention is **CertEnroll**.
+The one that catches my attention is **CertEnroll**.
 
 Windows creates this share when **Active Directory Certificate Services (AD CS)** is installed. I don't know if it's vulnerable yet, but its mere existence tells me certificates are going to play a role somewhere in this box.
 
@@ -404,7 +405,7 @@ At this point I suspect certificates may eventually become important, but I don'
 
 ### 🩸 BloodHound Collection
 
-Whenever I gain domain credentials, one of my first priorities is collecting BloodHound data. BloodHound excels at finding relationships that are almost impossible to spot manually.
+Whenever I obtain domain credentials, one of my first priorities is collecting BloodHound data. BloodHound excels at finding relationships that are almost impossible to spot manually.
 
 I collect the domain data using RustHound-CE.
 
@@ -422,7 +423,6 @@ Powered by @g0h4n_0
 RustHound-CE Enumeration Completed at 15:39:02 on 07/05/26! Happy Graphing!
 ```
 
-
 After importing the data into BloodHound, one area immediately jumps out at me.
 
 ![IIS Port 80](/images/vulncicada/BHdata.png)
@@ -431,7 +431,7 @@ Several objects related to **Active Directory Certificate Services** stand out i
 
 ### 🪪 Enumerating Active Directory Certificate Services
 
-Before attempting any certificate attacks, I first confirm that AD CS is actually present.
+Before attempting any certificate attacks, I confirm again AD CS is actually present.
 
 NetExec makes this easy.
 
@@ -450,7 +450,6 @@ The module discovers a single Certificate Authority.
 ```text
 CA Name: cicada-DC-JPQ225-CA
 ```
-
 
 Certipy-ad is one of the best tools for enumerating Active Directory Certificate Services because it automatically identifies common certificate misconfigurations and attack paths.
 
@@ -521,7 +520,7 @@ Because HTTP doesn't protect the authentication process, an attacker can **relay
 
 This is where **authentication coercion** comes in.
 
-Authentication coercion abuses various Windows protocols to force another computer to authenticate to a system I control. The victim isn't logging in voluntarily—I'm triggering a legitimate Windows feature that causes it to reach out to me automatically.
+Authentication coercion abuses various Windows protocols to force another computer to authenticate to a system I control. The victim isn't logging in voluntarily, I'm triggering a legitimate Windows feature that causes it to reach out to me automatically.
 
 Before going any further, I check whether the domain allows users to create new machine accounts.
 
@@ -542,7 +541,7 @@ MachineAccountQuota: 10
 
 This is the default Active Directory configuration, meaning normal users are allowed to create up to ten computer objects in the domain. That turns out to be useful for the Kerberos relay technique I'll be using.
 
-Next, I verify that the Domain Controller is actually vulnerable to authentication coercion.
+Next, I verify the Domain Controller is vulnerable to authentication coercion.
 
 ```shell
 ┌─[split@parrot:~/Documents/HTB/VulnCicada]
@@ -556,7 +555,7 @@ COERCE_PLUS DC-JPQ225.cicada.vl 445    DC-JPQ225        VULNERABLE, PrinterBug
 COERCE_PLUS DC-JPQ225.cicada.vl 445    DC-JPQ225        VULNERABLE, MSEven
 ```
 
-The results show several coercion techniques are available.
+The results show several coercion techniques available.
 
 ### Creating a Rogue DNS Record
 
@@ -569,7 +568,7 @@ Kerberos is very particular about hostnames. To convince the Domain Controller t
 ```
 
 
-Afterward, I verify that the record resolves correctly.
+Afterward, I verify the record resolves correctly.
 
 ```shell
 ┌─[split@parrot:~/Documents/HTB/VulnCicada]
@@ -613,7 +612,7 @@ COERCE_PLUS DC-JPQ225.cicada.vl 445    DC-JPQ225        Exploit Success, efsrpc\
 ```
 
 
-The Domain Controller immediately authenticates back to my relay server but it fails.
+The Domain Controller authenticates back to my relay server but fails.
 
 After digging through the debug output, I discover the problem: Certipy-ad tries to automatically build the certificate request using the relayed username, but in this case the username is empty. No username. No certificate.
 
@@ -800,6 +799,8 @@ cicada\administrator
 ```
 
 From a forgotten sticky note on an NFS share to full **Domain Administrator** all because a Certificate Authority trusted an authentication request it never should have.
+
+**The End**
 
 
 
