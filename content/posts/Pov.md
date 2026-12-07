@@ -156,7 +156,6 @@ In the Testimonial section there is a clue about what the exploit could be. Let'
 ### Discovery
 - Found an LFI in the Resume Download.
 
-![[CV 1.png|1150]]
 ![CV 1](/images/pov/CV.png)
 
 Any time there is a download option it is important to check for vulnerabilities especially local file inclusions. I start Burpsuite to inspect the download functionality.
